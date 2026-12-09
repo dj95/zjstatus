@@ -143,12 +143,15 @@ impl ZellijPlugin for State {
         if let Event::PermissionRequestResult(PermissionStatus::Granted) = event {
             self.got_permissions = true;
 
-            while !self.pending_events.is_empty() {
+            // Replay the cached events in the order they arrived, so the latest
+            // ModeUpdate and TabUpdate win, and render if any of them asks to.
+            let mut should_render = false;
+            for ev in std::mem::take(&mut self.pending_events) {
                 tracing::debug!("processing cached event");
-                let ev = self.pending_events.pop();
-
-                self.handle_event(ev.unwrap());
+                should_render |= self.handle_event(ev);
             }
+
+            return self.handle_event(event) || should_render;
         }
 
         if !self.got_permissions {
